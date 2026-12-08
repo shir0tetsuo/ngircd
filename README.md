@@ -868,6 +868,21 @@ It should match the certificate;
 openssl x509 -in root-ca.crt -noout -fingerprint -sha256
 ```
 
+
+Confirmation on ASUS for example:
+
+```sh
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+OPENSSL_CONF="$HOME/openssl-pqc.cnf" \
+/opt/openssl-3.5.10/bin/openssl s_client \
+    -connect irc.shadowsword.ca:6697 \
+    -servername irc.shadowsword.ca \
+    -tls1_3 \
+    -groups SecP384r1MLKEM1024 \
+    -CAfile ~/shadowsword-root-ca/root-ca.crt \
+    -verify_return_error \
+    -brief
+```
 ---
 ---
 
