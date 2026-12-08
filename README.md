@@ -26,6 +26,9 @@ Therefore:
 
 ## Reproducing our setup
 
+>[!IMPORTANT]
+>Our client machine is a typical Ubuntu 24.04.4 LTS x86_64 laptop, and our server machine is a **Raspberry Pi Zero 2W** with a headless Raspbian distro. Your installation paths may not be the same.
+
 You do not necessarily need to repeat all steps depending on your setup, please do not proceed unless you can understand what's going on here (know what you're doing).
 
 On **SERVER MACHINE,** Must change **openssl.cnf**;
@@ -252,6 +255,120 @@ You should now be able to enter the server with `SecP384r1MLKEM1024` negotiation
 ---
 
 Great. What's next? Tackling the ECDSA to make it ML-DSA? **Yes, absolutely.**
+
+Let's build this as a proper certificate infrastructure rather than simply replacing your existing certificate.
+
+We'll use a private ML-DSA-87 certificate authority, issue a certificate for irc.example.com, and test it with OpenSSL before changing ngIRCd.
+
+One important point: your existing Let's Encrypt certificate cannot simply be converted to ML-DSA-87. Let's Encrypt issued it using ECDSA. Our ML-DSA certificate will therefore have its own trust chain, rooted in a CA that we control.
+
+Test that the **client machine** is capable of generating a test certificate:
+
+```sh
+OPENSSL=/opt/openssl-3.5.10/bin/openssl
+export LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib
+
+$OPENSSL version
+
+$OPENSSL list -signature-algorithms | grep -i ML-DSA
+```
+
+You should see an output like:
+
+```
+OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+  { 2.16.840.1.101.3.4.3.17, id-ml-dsa-44, ML-DSA-44, MLDSA44 } @ default
+  { 2.16.840.1.101.3.4.3.18, id-ml-dsa-65, ML-DSA-65, MLDSA65 } @ default
+  { 2.16.840.1.101.3.4.3.19, id-ml-dsa-87, ML-DSA-87, MLDSA87 } @ default
+```
+
+Create the test certificate, success will give you a private and public key, this is only a test so you can ignore the output.
+```sh
+$OPENSSL genpkey \
+    -algorithm ML-DSA-87 \
+    -out /tmp/mldsa87-test.key
+
+$OPENSSL pkey \
+    -in /tmp/mldsa87-test.key \
+    -text -noout
+```
+
+---
+
+On the **server machine,** verify:
+
+```sh
+openssl version
+
+openssl list -signature-algorithms | grep -i ML-DSA
+```
+
+The output should be something like:
+
+```
+OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+  { 2.16.840.1.101.3.4.3.17, id-ml-dsa-44, ML-DSA-44, MLDSA44 } @ default
+  { 2.16.840.1.101.3.4.3.18, id-ml-dsa-65, ML-DSA-65, MLDSA65 } @ default
+  { 2.16.840.1.101.3.4.3.19, id-ml-dsa-87, ML-DSA-87, MLDSA87 } @ default
+```
+
+Also **check which OpenSSL libraries ngIRCd actually loads**;
+We want to confirm that the server daemon uses OpenSSL 3.5, not an older system installation.
+
+```sh
+ldd /usr/local/sbin/ngircd | grep -E 'lib(ssl|crypto)'
+```
+
+>[!IMPORTANT]
+>Proceeding interrupts Let's Encrypt!, currently unable to provide PQC until a projection of Feb. 2027. Therefore, we will be using another machine such as the setup client computer to sign as the Root CA.
+
+In our installation:
+
+                 ASUS (CA workstation)
+                ┌──────────────────────┐
+                │ ML-DSA-87 Root CA    │
+                │ Private key          │
+                │ Root certificate     │
+                └──────────┬───────────┘
+                           │ Signs intermediate
+                           ▼
+                ┌──────────────────────┐
+                │ Intermediate CA      │
+                │ Certificate + key    │
+                └──────────┬───────────┘
+                           │ Signs server CSR
+                           ▼
+                 Raspberry Pi (ircpi)
+                ┌──────────────────────┐
+                │ ML-DSA-87 server key │
+                │ Server certificate   │
+                │ Intermediate cert    │
+                └──────────────────────┘
+
+The key distinction is that a certificate authority (CA) has two parts:
+- **Private key:** Used to sign certificates. Keep this secret and offline.
+- **Root certificate:** The public certificate clients use to verify certificates signed by that CA. This can be distributed freely.
+
+**You would distribute a file such as:**
+
+> `example-root-com.crt`
+
+(Client can explicitly reference it):
+
+```sh
+openssl s_client \
+    -connect irc.example.com:6697 \
+    -servername irc.example.com \
+    -CAfile example-root-com.crt \
+    -tls1_3 \
+    -brief
+```
+
+These steps will keep the "ASUS Client" as an offline CA workstation. It generates and protects the CA keys, signs certificate requests, and distributes the public root certificate.
+
+The Raspberry Pi server holds its own server private key. When its certificate expires, it generates a new CSR, which you transfer to the ASUS for signing. The ASUS returns the signed certificate.
+
+
 
 <!--TODO-->
 
