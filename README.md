@@ -813,6 +813,36 @@ chmod +x ~/.local/bin/irssi-pqc
 ~/.local/bin/irssi-pqc
 ```
 
+### Client Limitation
+
+> Clients need to obtain `root-ca.crt` separately and install it into their operating system's or application's trusted certificate store.
+
+After successfully transferring to another computer:
+
+```sh
+sudo install -m 0644 root-ca.crt \
+    /usr/local/share/ca-certificates/example-root-com.crt
+
+sudo update-ca-certificates
+```
+Overview:
+
+       IRC CLIENT                               SERVER
+            |                                      |
+            | -------- TLS ClientHello ----------> |
+            |                                      |
+            | <------- Server Certificate -------- |
+            |                                      |
+            |  Verify certificate against          |
+            |  locally installed root-ca.crt       |
+            |                                      |
+            | <---- Hybrid ML-KEM key exchange --> |
+            |                                      |
+            | ===== Encrypted TLS connection ===== |
+
+>[!IMPORTANT]
+>Never distribute `root-ca.key`. Only distribute `root-ca.crt`.
+
 ---
 ---
 
