@@ -1,5 +1,44 @@
 # [ngIRCd](https://ngircd.barton.de) - Internet Relay Chat Server
 
+## shir0tetsuo's modifications
+
+✨ **TLS v1.3 with ML-KEM-1024** for the PQC future
+
+These modifications are **not backwards compatible** with TLS 1.2 and older (explicitly rejects).
+
+- Rejects clients unable to negotiate `SecP384r1MLKEM1024`.
+- Rejects all TLS 1.3 cipher suites except TLS_AES_256_GCM_SHA384.
+- The existing ECDSA certificate is unaffected.
+
+Must change **openssl.cnf**;
+
+Backup:
+
+```sh
+sudo cp /etc/ssl/openssl.cnf /etc/ssl/openssl.cnf.bak
+```
+
+Modify `/etc/ssl/openssl.cnf`; Change the existing `[openssl_init]` section to:
+
+```
+[openssl_init]
+providers = provider_sect
+ssl_conf = ssl_sect
+```
+
+Append:
+
+```
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+Groups = SecP384r1MLKEM1024
+```
+
+Save.
+
+
 ## Introduction
 
 *ngIRCd* is a free, portable and lightweight *Internet Relay Chat* ([IRC])
