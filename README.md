@@ -368,6 +368,186 @@ These steps will keep the "ASUS Client" as an offline CA workstation. It generat
 
 The Raspberry Pi server holds its own server private key. When its certificate expires, it generates a new CSR, which you transfer to the ASUS for signing. The ASUS returns the signed certificate.
 
+### **On the ASUS (Root CA) machine:**
+
+```sh
+export OPENSSL=/opt/openssl-3.5.10/bin/openssl
+export LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib
+
+mkdir -p ~/example-root-com
+chmod 700 ~/example-root-com
+cd ~/example-root-com
+umask 077
+```
+
+Confirm `$OPENSSL version` is something like:
+
+```
+OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+```
+
+**Generate the ML-DSA-87 Private Key**
+
+```sh
+$OPENSSL genpkey \
+    -algorithm ML-DSA-87 \
+    -aes-256-cbc \
+    -out root-ca.key
+```
+
+OpenSSL will prompt you for an encryption passphrase.
+
+>[!IMPORTANT] 
+>This is your most important private key. Use a strong, unique passphrase. Do not send it to the Pi, copy it to your IRC clients, or publish it.
+
+Create a configuration file:
+```
+cd ~/example-root-com
+
+cat > root-ca.cnf <<'EOF'
+[req]
+prompt = no
+distinguished_name = dn
+x509_extensions = v3_ca
+
+[dn]
+CN = Example IRC Root CA
+O = Example
+
+[v3_ca]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+EOF
+
+chmod 600 root-ca.cnf
+```
+
+Then generate the root CA:
+
+```sh
+$OPENSSL req \
+    -new \
+    -x509 \
+    -key root-ca.key \
+    -out root-ca.crt \
+    -days 3650 \
+    -config root-ca.cnf
+```
+
+Verify it, then check the fingerprint:
+
+```sh
+$OPENSSL x509 \
+    -in root-ca.crt \
+    -noout \
+    -text
+
+$OPENSSL x509 \
+    -in root-ca.crt \
+    -noout \
+    -fingerprint \
+    -sha256
+```
+
+Keep this fingerprint somewhere safe. It will be our reference when verifying the certificate distributed to other clients.
+
+Keep root-ca.key private and backed up securely. Only root-ca.crt will eventually be distributed to your clients.
+
+
+---
+
+### **On the Server (Pi):**
+
+Create a working directory:
+
+```sh
+mkdir -p ~/irc-pki
+chmod 700 ~/irc-pki
+cd ~/irc-pki
+umask 077
+```
+
+
+>[!NOTE]
+>We're intentionally leaving this key unencrypted so ngIRCd can start automatically after a reboot. Its filesystem permissions will restrict access.
+
+Generate the private key:
+
+```sh
+openssl genpkey \
+    -algorithm ML-DSA-87 \
+    -out irc-server.key
+```
+
+Set permissions:
+```sh
+chmod 600 irc-server.key
+```
+
+Create the certificate request configuration:
+```sh
+cat > server-req.cnf <<'EOF'
+[req]
+prompt = no
+distinguished_name = dn
+req_extensions = server_ext
+
+[dn]
+CN = irc.example.com
+O = Example
+
+[server_ext]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:irc.example.com
+subjectKeyIdentifier = hash
+EOF
+
+chmod 600 server-req.cnf
+```
+
+The Subject Alternative Name (SAN) is important: modern TLS clients verify the hostname against SAN, not merely the certificate's Common Name.
+
+Generate the CSR:
+
+```sh
+openssl req \
+    -new \
+    -key irc-server.key \
+    -out irc-server.csr \
+    -config server-req.cnf
+```
+
+This produces a certificate signing request. It contains the public key, identity information, and requested extensions, but not the private key.
+
+Verify & check CSR:
+
+```sh
+openssl pkey \
+    -in irc-server.key \
+    -text \
+    -noout
+
+openssl req \
+    -in irc-server.csr \
+    -noout \
+    -text
+```
+
+Once the DNS is verified, **transfer** only `irc-server.csr` to the ASUS (Root CA) computer.
+
+
+### **Back on ASUS Root CA machine:**
+```
+cd ~/example-root-com
+
+export OPENSSL=/opt/openssl-3.5.10/bin/openssl
+export LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib
+```
+
+
 
 
 <!--TODO-->

@@ -58,3 +58,4 @@ src/testsuite/T-ngircd?
 src/testsuite/T-ngircd?.conf
 src/testsuite/tests
 src/testsuite/tests-skipped.lst
+.venv/
