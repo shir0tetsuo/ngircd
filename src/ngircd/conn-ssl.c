@@ -404,6 +404,34 @@ ConnSSL_InitLibrary( void )
 		goto out;
 	}
 
+	/* Enforce TLS 1.3 exclusively. */
+	if (!SSL_CTX_set_min_proto_version(newctx, TLS1_3_VERSION)) {
+		LogOpenSSLError("Failed to set minimum TLS version", NULL);
+		goto out;
+	}
+
+	if (!SSL_CTX_set_max_proto_version(newctx, TLS1_3_VERSION)) {
+		LogOpenSSLError("Failed to set maximum TLS version", NULL);
+		goto out;
+	}
+
+	/* Enforce hybrid P-384 + ML-KEM-1024 key exchange. */
+	if (!SSL_CTX_set1_groups_list(
+	        newctx,
+	        "SecP384r1MLKEM1024")) {
+		LogOpenSSLError("Failed to configure ML-KEM-1024 hybrid key exchange",
+		                NULL);
+		goto out;
+	}
+
+	/* Enforce AES-256-GCM with SHA-384. */
+	if (!SSL_CTX_set_ciphersuites(
+	        newctx,
+	        "TLS_AES_256_GCM_SHA384")) {
+		LogOpenSSLError("Failed to configure TLS 1.3 cipher suites", NULL);
+		goto out;
+	}
+
 	SSL_CTX_set_session_id_context(newctx, (unsigned char *)"ngircd", 6);
 	if (!ConnSSL_SetVerifyProperties_openssl(newctx))
 		goto out;
