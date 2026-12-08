@@ -38,6 +38,101 @@ Groups = SecP384r1MLKEM1024
 
 Save.
 
+---
+
+>[!IMPORTANT]
+>You will need `OpenSSL 3.5.10+`
+
+On Ubuntu:
+
+```sh
+sudo apt update
+sudo apt install -y build-essential perl zlib1g-dev curl
+```
+
+Download:
+
+```sh
+mkdir -p ~/src/openssl
+cd ~/src/openssl
+
+curl -fLO https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+
+curl -fLO https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz.sha256
+```
+
+Check the checksum:
+
+```sh
+cat openssl-3.5.10.tar.gz.sha256
+sha256sum openssl-3.5.10.tar.gz
+```
+
+Extract the archive:
+
+```sh
+tar -xzf openssl-3.5.10.tar.gz
+cd openssl-3.5.10
+```
+
+Configure with a dedicated installation prefix:
+
+```sh
+./Configure linux-x86_64 \
+    --prefix=/opt/openssl-3.5.10 \
+    --openssldir=/opt/openssl-3.5.10/ssl \
+    --libdir=lib \
+    shared
+```
+
+(Compile and test):
+
+```sh
+make -j"$(nproc)"
+make test
+```
+
+If everything passes, we'll want to make this installation alongside the default installation for OpenSSH:
+
+```sh
+sudo make install_sw
+```
+
+Run the new executable in its designated directory:
+
+```sh
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+    /opt/openssl-3.5.10/bin/openssl version -a
+```
+
+Expected version:
+
+```
+OpenSSL 3.5.10
+```
+
+(Verify both versions):
+
+```sh
+openssl version
+
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+    /opt/openssl-3.5.10/bin/openssl version
+```
+
+Verify ML-KEM:
+
+```sh
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+    /opt/openssl-3.5.10/bin/openssl list -kem-algorithms | grep -i ML-KEM
+```
+
+---
+
+Great. What's next? Tackling the ECDSA to make it ML-DSA? **Yes, absolutely.**
+
+<!--TODO-->
+
 
 ## Introduction
 
