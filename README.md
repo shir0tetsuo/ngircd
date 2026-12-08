@@ -540,15 +540,244 @@ Once the DNS is verified, **transfer** only `irc-server.csr` to the ASUS (Root C
 
 
 ### **Back on ASUS Root CA machine:**
-```
+```sh
 cd ~/example-root-com
 
 export OPENSSL=/opt/openssl-3.5.10/bin/openssl
 export LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib
+export OPENSSL_CONF="$PWD/root-ca.cnf"
 ```
 
+Verify CSR & Signature:
 
+```sh
+$OPENSSL req \
+    -in irc-server.csr \
+    -noout \
+    -text
 
+$OPENSSL req \
+    -in irc-server.csr \
+    -noout \
+    -verify
+```
+
+You should get:
+
+```
+Certificate request self-signature verify OK
+```
+
+Create the certificate extension:
+
+```sh
+cat > server-ext.cnf <<'EOF'
+[server_cert]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:irc.example.com
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid,issuer
+EOF
+
+chmod 600 server-ext.cnf
+```
+
+Sign the CSR:
+
+```sh
+$OPENSSL x509 \
+    -req \
+    -in irc-server.csr \
+    -CA root-ca.crt \
+    -CAkey root-ca.key \
+    -CAcreateserial \
+    -out irc-server.crt \
+    -days 397 \
+    -extfile server-ext.cnf \
+    -extensions server_cert
+```
+
+Verify the chain:
+
+```sh
+$OPENSSL verify \
+    -CAfile root-ca.crt \
+    irc-server.crt
+```
+
+You should get:
+
+```
+irc-server.crt: OK
+```
+
+Once that's all done, transfer `root-ca.crt` **and** `irc-server.crt` to the server.
+
+**On the server (Pi) computer, you should now have something like:**
+
+```
+inpw@ircpi:~/irc-pki $ ls -la
+total 56
+drwx------  2 inpw inpw  4096 Dec  8 04:43 .
+drwx------ 11 inpw inpw  4096 Dec  8 04:18 ..
+-rw-------  1 inpw inpw 10349 Dec  8 04:43 irc-server.crt
+-rw-------  1 inpw inpw 10170 Dec  8 04:23 irc-server.csr
+-rw-------  1 inpw inpw  6774 Dec  8 04:19 irc-server.key
+-rw-------  1 inpw inpw 10247 Dec  8 04:39 root-ca.crt
+-rw-------  1 inpw inpw   302 Dec  8 04:22 server-req.cnf
+```
+
+Verify the chain:
+
+```sh
+openssl verify \
+    -CAfile root-ca.crt \
+    irc-server.crt
+```
+
+and we should still get:
+
+```
+irc-server.crt: OK
+```
+
+Inspect the outputs of this, they must be identical:
+
+```
+openssl pkey \
+    -in irc-server.key \
+    -pubout -outform DER | sha256sum
+openssl x509 \
+    -in irc-server.crt \
+    -pubkey -noout |
+openssl pkey \
+    -pubin -outform DER | sha256sum
+```
+
+Our intended layout; may vary for your system:
+
+```
+/etc/ngircd/
+└── pki/
+    ├── irc-server.crt
+    ├── irc-server.key
+    └── root-ca.crt
+```
+
+Because your Root CA directly signs the server certificate, ngIRCd only needs the server certificate and its matching private key. Clients will use root-ca.crt to establish trust.
+
+Create `/etc/ngircd/pki`, but only since my installation has `ProtectHome=true`:
+
+```sh
+sudo mkdir -p /etc/ngircd/pki
+sudo chown root:ngircd /etc/ngircd/pki
+sudo chmod 750 /etc/ngircd/pki
+```
+
+Copy the data from `~/irc-pki/`:
+
+```sh
+sudo install -o root -g ngircd -m 0640 \
+    ~/irc-pki/irc-server.crt \
+    /etc/ngircd/pki/irc-server.crt
+
+sudo install -o root -g ngircd -m 0640 \
+    ~/irc-pki/irc-server.key \
+    /etc/ngircd/pki/irc-server.key
+```
+
+Verify that ngircd user can read both files, since that's the user running my ngircd installation:
+
+```sh
+sudo -u ngircd test -r /etc/ngircd/pki/irc-server.crt \
+    && echo "Certificate readable"
+
+sudo -u ngircd test -r /etc/ngircd/pki/irc-server.key \
+    && echo "Private key readable"
+```
+
+(Backup current configuration)
+
+```sh
+sudo cp -a /usr/local/etc/ngircd.conf \
+    /usr/local/etc/ngircd.conf.pre-mldsa
+```
+
+**Update ngircd.conf configuration.** Replace `CertFile =` and `KeyFile =` with our new cert/key path:
+
+```sh
+sudo sed -i \
+    's|^        CertFile = .*|        CertFile = /etc/ngircd/pki/irc-server.crt|' \
+    /usr/local/etc/ngircd.conf
+
+sudo sed -i \
+    's|^        KeyFile = .*|        KeyFile = /etc/ngircd/pki/irc-server.key|' \
+    /usr/local/etc/ngircd.conf
+```
+
+Confirm the changes:
+
+```sh
+sudo diff -u \
+    /usr/local/etc/ngircd.conf.pre-mldsa \
+    /usr/local/etc/ngircd.conf
+```
+
+My installation shows something like:
+
+```sh
+ [SSL]
+-        CertFile = /etc/letsencrypt/live/irc.example.com/fullchain.pem
+-        KeyFile = /etc/letsencrypt/live/irc.example.com/privkey.pem
++        CertFile = /etc/ngircd/pki/irc-server.crt
++        KeyFile = /etc/ngircd/pki/irc-server.key
+         DHFile = /etc/ngircd/ngircd-dhparam.pem
+```
+
+**Restart the server daemon.**
+
+Confirm the server logs:
+
+```sh
+sudo systemctl status ngircd --no-pager
+sudo journalctl -u ngircd -n 40 --no-pager
+```
+
+For reference, our `ngircd.service` looks something like:
+
+```
+[Unit]
+Description=Next Generation IRC Server (ngIRCd)
+Documentation=man:ngircd(8)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+ExecStart=/usr/local/sbin/ngircd -n
+#ExecReload=/bin/kill -HUP $MAINPID
+#PIDFile=/run/ngircd/ngircd.pid
+WorkingDirectory=/var/empty
+
+Restart=on-failure
+RestartSec=5
+
+# Security
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
 
 <!--TODO-->
 
