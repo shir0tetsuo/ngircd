@@ -24,6 +24,10 @@ Therefore:
 - Rejects all TLS 1.3 cipher suites except TLS_AES_256_GCM_SHA384.
 - The existing ECDSA certificate is unaffected.
 
+4. You'll have to compile this from source.
+
+> *See [08a0c8f](https://github.com/shir0tetsuo/ngircd/commit/08a0c8f15e5fde43a7a8d02b6c2a157d08e84e67)*
+
 ## Reproducing our setup
 
 >[!IMPORTANT]
