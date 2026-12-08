@@ -784,6 +784,36 @@ WantedBy=multi-user.target
 ```
 
 ---
+
+**Clients should launch explicitly:**
+```sh
+OPENSSL_CONF="$HOME/openssl-pqc.cnf" \
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+irssi
+```
+
+Make it permanent:
+
+```sh
+mkdir -p ~/.local/bin
+
+cat > ~/.local/bin/irssi-pqc <<'EOF'
+#!/bin/sh
+export OPENSSL_CONF="$HOME/openssl-pqc.cnf"
+export LD_LIBRARY_PATH="/opt/openssl-3.5.10/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec irssi "$@"
+EOF
+
+chmod +x ~/.local/bin/irssi-pqc
+```
+
+(Launch with)
+
+```sh
+~/.local/bin/irssi-pqc
+```
+
+---
 ---
 
 ### **The rest of this readme is part of the origin repo.**
