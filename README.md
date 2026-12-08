@@ -813,6 +813,8 @@ chmod +x ~/.local/bin/irssi-pqc
 ~/.local/bin/irssi-pqc
 ```
 
+---
+
 ### Client Limitation
 
 > Clients need to obtain `root-ca.crt` separately and install it into their operating system's or application's trusted certificate store.
@@ -842,6 +844,29 @@ Overview:
 
 >[!IMPORTANT]
 >Never distribute `root-ca.key`. Only distribute `root-ca.crt`.
+
+To get the fingerprint, in the **example-root-com** directory:
+
+```sh
+export LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib
+
+/opt/openssl-3.5.10/bin/openssl x509 \
+    -in root-ca.crt \
+    -noout \
+    -fingerprint \
+    -sha256
+```
+
+**Our fingerprint is:**
+```
+sha256 Fingerprint=3B:7C:8A:5B:AA:3F:62:45:7C:96:C1:CB:25:8D:5C:21:5D:D6:04:DC:E3:7A:6D:A6:E1:89:4E:62:B4:2A:69:5D
+```
+
+It should match the certificate;
+
+```sh
+openssl x509 -in root-ca.crt -noout -fingerprint -sha256
+```
 
 ---
 ---
