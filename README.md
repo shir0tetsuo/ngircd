@@ -127,6 +127,110 @@ LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
     /opt/openssl-3.5.10/bin/openssl list -kem-algorithms | grep -i ML-KEM
 ```
 
+After this is installed.. Now we have to point irssi encryption libraries to the newer installation;
+
+Set `LD_LIBRARY_PATH` and verify:
+
+
+
+```sh
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+    ldd "$(command -v irssi)" | grep -E 'lib(ssl|crypto)'
+```
+You should get a result like:
+```
+	libssl.so.3 => /opt/openssl-3.5.10/lib/libssl.so.3 (0x0000771b2066a000)
+	libcrypto.so.3 => /opt/openssl-3.5.10/lib/libcrypto.so.3 (0x0000771b20000000)
+```
+
+Now, create a dedicated OpenSSL configuration on the client machine:
+
+```sh
+cat > ~/openssl-pqc.cnf <<'EOF'
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_sect
+
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+Groups = SecP384r1MLKEM1024
+EOF
+```
+
+- This configuration tells OpenSSL to use the hybrid group by default.
+- It does not modify Ubuntu's system-wide OpenSSL configuration.
+
+How to test, supplement for your domain:
+
+```
+
+OPENSSL_CONF="$HOME/openssl-pqc.cnf" \
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+/opt/openssl-3.5.10/bin/openssl s_client \
+    -connect example.com:6697 \
+    -servername example.com \
+    -tls1_3 \
+    -CAfile /etc/ssl/certs/ca-certificates.crt \
+    -verify_return_error \
+    -brief
+```
+
+You should get a message like:
+
+```
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN=example.com
+Hash used: SHA256
+Signature type: ecdsa_secp256r1_sha256
+Verification: OK
+Negotiated TLS1.3 group: SecP384r1MLKEM1024
+```
+
+
+---
+
+Open irssi:
+
+```
+OPENSSL_CONF="$HOME/openssl-pqc.cnf" \
+LD_LIBRARY_PATH=/opt/openssl-3.5.10/lib \
+irssi
+```
+
+Inspect:
+
+```sh
+grep -E 'lib(ssl|crypto)' /proc/$(pgrep -n irssi)/maps | head
+```
+
+Expected output:
+
+```
+71b74a400000-71b74a4e3000 r--p 00000000 103:07 11551323                  /opt/openssl-3.5.10/lib/libcrypto.so.3
+71b74a4e3000-71b74a877000 r-xp 000e3000 103:07 11551323                  /opt/openssl-3.5.10/lib/libcrypto.so.3
+71b74a877000-71b74a9a9000 r--p 00477000 103:07 11551323                  /opt/openssl-3.5.10/lib/libcrypto.so.3
+71b74a9a9000-71b74aa25000 r--p 005a9000 103:07 11551323                  /opt/openssl-3.5.10/lib/libcrypto.so.3
+71b74aa25000-71b74aa28000 rw-p 00625000 103:07 11551323                  /opt/openssl-3.5.10/lib/libcrypto.so.3
+71b74aba3000-71b74abc4000 r--p 00000000 103:07 11551324                  /opt/openssl-3.5.10/lib/libssl.so.3
+71b74abc4000-71b74ac75000 r-xp 00021000 103:07 11551324                  /opt/openssl-3.5.10/lib/libssl.so.3
+71b74ac75000-71b74aca7000 r--p 000d2000 103:07 11551324                  /opt/openssl-3.5.10/lib/libssl.so.3
+71b74aca7000-71b74acb0000 r--p 00104000 103:07 11551324                  /opt/openssl-3.5.10/lib/libssl.so.3
+71b74acb0000-71b74acb5000 rw-p 0010d000 103:07 11551324                  /opt/openssl-3.5.10/lib/libssl.so.3
+```
+
+Try to connect to your server's SSL port, eg.:
+
+```
+/connect -SSL irc.example.com
+```
+
+You should now be able to enter the server with `SecP384r1MLKEM1024` negotiation enabled. Yay!
+
 ---
 
 Great. What's next? Tackling the ECDSA to make it ML-DSA? **Yes, absolutely.**
