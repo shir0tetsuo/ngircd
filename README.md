@@ -4,21 +4,39 @@
 
 ✨ **TLS v1.3 with ML-KEM-1024** for the PQC future
 
-These modifications are **not backwards compatible** with TLS 1.2 and older (explicitly rejects).
+- `ML-KEM-1024` protects the key exchange.
+- `ML-DSA-87` provides post-quantum digital signatures for authentication.
+- `AES-256-GCM` encrypts the actual traffic.
+
+---
+
+**The Problem with this setup:**
+
+1. Extra configuration is needed for typical Ubuntu installations, this may require building OpenSSL from source.
+
+2. OpenSSL configuration may need to change on the client computer and route adjacent OpenSSL to IRC client.
+
+3. These modifications are **not backwards compatible** with TLS 1.2 and older (explicitly rejects).
+
+Therefore:
 
 - Rejects clients unable to negotiate `SecP384r1MLKEM1024`.
 - Rejects all TLS 1.3 cipher suites except TLS_AES_256_GCM_SHA384.
 - The existing ECDSA certificate is unaffected.
 
-Must change **openssl.cnf**;
+## Reproducing our setup
 
-Backup:
+You do not necessarily need to repeat all steps depending on your setup, please do not proceed unless you can understand what's going on here (know what you're doing).
+
+On **SERVER MACHINE,** Must change **openssl.cnf**;
+
+Backup first:
 
 ```sh
 sudo cp /etc/ssl/openssl.cnf /etc/ssl/openssl.cnf.bak
 ```
 
-Modify `/etc/ssl/openssl.cnf`; Change the existing `[openssl_init]` section to:
+**Modify `/etc/ssl/openssl.cnf`**; Change the existing `[openssl_init]` section to:
 
 ```
 [openssl_init]
@@ -41,9 +59,9 @@ Save.
 ---
 
 >[!IMPORTANT]
->You will need `OpenSSL 3.5.10+`
+>Clients will need `OpenSSL 3.5.10+`
 
-On Ubuntu:
+**To build OpenSSL 3.5.10+**, On Ubuntu (client):
 
 ```sh
 sudo apt update
