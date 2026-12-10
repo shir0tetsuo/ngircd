@@ -30,7 +30,7 @@ Therefore:
 
 ## Reproducing our setup
 
->[!IMPORTANT]
+> **IMPORTANT:**
 >Our client machine is a typical Ubuntu 24.04.4 LTS x86_64 laptop, and our server machine is a **Raspberry Pi Zero 2W** with a headless Raspbian distro. Your installation paths may not be the same.
 
 You do not necessarily need to repeat all steps depending on your setup, please do not proceed unless you can understand what's going on here (know what you're doing).
